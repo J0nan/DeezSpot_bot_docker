@@ -71,7 +71,7 @@ Tapping `⬇️ Download from YouTube` does not start the audio right away: a **
 
 Both paths deliver an **mp3 at 320 kbps** (the maximum MP3 bitrate; the source stream is `bestaudio`, never a downgraded video track) with ID3 tags for title, artist, album and release date, and the **video miniature as the cover art**. YouTube metadata is authoritative; a matched Deezer track only fills in an album or release date YouTube does not report. Downloads are cached like every other track, appear in `/kill_dw` and count against `MAX_DOWNLOAD_USER`, a video longer than `SECONDS_LIMITS_TRACK` is refused, and live or unknown-length streams are refused up front because their duration cannot be bounded. Each download writes its own working file, so two users fetching the same video never overwrite each other.
 
-Only the video id is used: a link that also carries a playlist (`&list=…`) downloads that one video. YouTube support needs `yt-dlp` (installed from `req.txt` with its EJS solver and bundled Deno runtime, hence the Python 3.11 floor) and `ffmpeg` (already in the image) for the mp3 conversion.
+Only the video id is used: a link that also carries a playlist (`&list=…`) downloads that one video. YouTube support needs `yt-dlp` (installed from `req.txt` with its EJS solver and bundled Deno runtime, hence the Python 3.11 floor) and `ffmpeg` (already in the image) for the mp3 conversion. If YouTube answers `Sign in to confirm you're not a bot` (common on datacenter IPs), see [YouTube cookies](#youtube-cookies).
 
 # SET UP
 Docker Variables:
@@ -122,6 +122,8 @@ Docker Variables:
 - **ACRCLOUD_KEY**: for acrcloud key look at [acrcloud](https://docs.acrcloud.com/tutorials/recognize-music)
 - **ACRCLOUD_SECRET**: for acrcloud secret look at [acrcloud](https://docs.acrcloud.com/tutorials/recognize-music)
 - **ACRCLOUD_HOST**: for host look at [acrcloud](https://docs.acrcloud.com/tutorials/recognize-music)
+- **YTDLP_COOKIES_FILE**: (optional) path to a Netscape `cookies.txt` exported from a logged-in YouTube session. Defaults to `credentials/youtube_cookies.txt` inside the container when present (the `./credentials` volume is already mounted).
+- **YTDLP_PROXY**: (optional) proxy URL passed to yt-dlp, for example `http://user:password@host:port`. Useful when your server IP is rate-limited and you do not want to use cookies.
 
 # Environment file (.env)
 
@@ -154,6 +156,11 @@ PWD_DEE=
 ACRCLOUD_KEY=
 ACRCLOUD_SECRET=
 ACRCLOUD_HOST=
+
+# Optional: YouTube (yt-dlp). Cookies fix the "Sign in to confirm you're not a
+# bot" error; drop the file at credentials/youtube_cookies.txt or set its path.
+YTDLP_COOKIES_FILE=
+YTDLP_PROXY=
 
 # Optional: behavior tuning — empty or absent keeps the documented defaults
 # (compose applies them). MODE_BOT 2, WARNING_BANNING 6, FLOOD_WINDOW_SECONDS 4,
@@ -198,6 +205,20 @@ No additional API keys are required for cover art: the Deezer CDN, Spotify's ima
    2. Replace the string `"auth_data"` with `"credentials"`
 7. Then map the file to container in `/app/credentials/credentials.json`
 8. Run the container, it should login with Deezer and Spotify
+
+# YouTube cookies
+
+YouTube can answer `Sign in to confirm you're not a bot` when yt-dlp runs from a datacenter IP such as a VPS. Passing cookies from a logged-in YouTube session makes yt-dlp authenticate like a browser; alternatively `YTDLP_PROXY` routes the requests through another IP.
+
+1. Open a private/incognito window, log into YouTube and, in that same tab, open `https://www.youtube.com/robots.txt`.
+2. Export the `youtube.com` cookies (only the current tab) in Netscape `cookies.txt` format, for example with the [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) extension, then close the private window.
+3. Save the file as `credentials/youtube_cookies.txt` in the repository (the `./credentials` volume is mounted at `/app/credentials`), or put it elsewhere and set `YTDLP_COOKIES_FILE` to its path.
+
+Notes:
+
+- The file is gitignored through `credentials/*`; keep it private, it grants access to the YouTube account.
+- YouTube may temporarily or permanently ban an account used with yt-dlp. Consider a throwaway account and moderate the download rate.
+- Both `YTDLP_COOKIES_FILE` and `YTDLP_PROXY` can also be set in `.env`.
 
 # Where to get some tokens
 

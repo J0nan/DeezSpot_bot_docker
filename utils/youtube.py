@@ -12,6 +12,7 @@ downloaded.
 """
 
 from hashlib import md5
+from os import environ
 from os.path import isfile, join
 from re import compile as re_compile, search as re_search
 from urllib.parse import parse_qs, urlparse
@@ -86,6 +87,47 @@ YOUTUBE_BASE_OPTIONS = {
 	"noplaylist": True,
 	"socket_timeout": 20,
 }
+
+# YouTube answers "Sign in to confirm you're not a bot" to datacenter IPs when
+# no authenticated session is present. Exporting cookies from a logged-in
+# browser and pointing yt-dlp at them is the supported workaround; the path can
+# be set with YTDLP_COOKIES_FILE or simply dropped in the mounted credentials
+# volume. YTDLP_PROXY routes the requests through another IP when cookies are
+# not available.
+YOUTUBE_COOKIES_FILE_ENV = "YTDLP_COOKIES_FILE"
+YOUTUBE_COOKIES_DEFAULT = join("credentials", "youtube_cookies.txt")
+YOUTUBE_PROXY_ENV = "YTDLP_PROXY"
+
+def _env_value(name):
+	return (environ.get(name) or "").strip()
+
+def youtube_cookies_file():
+	# Only an existing file is passed: yt-dlp treats a missing cookiefile as
+	# an empty jar and may create it on exit, so a typo must not become a
+	# guess at a path. An explicit path wins over the default location.
+	configured = _env_value(YOUTUBE_COOKIES_FILE_ENV)
+
+	if configured:
+		return configured if isfile(configured) else ""
+
+	if isfile(YOUTUBE_COOKIES_DEFAULT):
+		return YOUTUBE_COOKIES_DEFAULT
+
+	return ""
+
+def youtube_base_options():
+	options = dict(YOUTUBE_BASE_OPTIONS)
+	cookies = youtube_cookies_file()
+
+	if cookies:
+		options["cookiefile"] = cookies
+
+	proxy = _env_value(YOUTUBE_PROXY_ENV)
+
+	if proxy:
+		options["proxy"] = proxy
+
+	return options
 
 def _cover_url(info):
 	thumbnails = [
@@ -426,7 +468,7 @@ def download_options(video_id, output_dir, suffix = None):
 	# bestaudio first: the source stream is never re-encoded downward, only
 	# converted to the mp3 the user asked for, at the maximum MP3 bitrate.
 	return {
-		**YOUTUBE_BASE_OPTIONS,
+		**youtube_base_options(),
 		"format": "bestaudio/best",
 		"outtmpl": join(output_dir, f"{output_stem(video_id, suffix)}.%(ext)s"),
 		"overwrites": True,

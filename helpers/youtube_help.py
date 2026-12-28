@@ -31,10 +31,9 @@ from utils.thumb_utils import make_thumb_io
 from utils.utils import get_size, set_path
 from utils.utils_data import execute_search, track_dee_data
 from utils.youtube import (
-	YOUTUBE_BASE_OPTIONS,
 	build_yt_metadata, cache_key, download_options,
 	mp3_path, normalize_artists, search_query, tag_payload,
-	video_url, write_mp3_tags, youtube_video_id
+	video_url, write_mp3_tags, youtube_base_options, youtube_video_id
 )
 
 from configs.customs import (
@@ -87,11 +86,9 @@ def __new_pending_id(chat_id):
 
 	return md5(seed.encode()).hexdigest()[:8]
 
-YOUTUBE_INFO_OPTIONS = {
-	**YOUTUBE_BASE_OPTIONS,
+def youtube_info_options():
 	# metadata only: the download runs later, in the worker thread
-	"skip_download": True,
-}
+	return {**youtube_base_options(), "skip_download": True}
 
 def youtube_dir():
 	# Nested under the download root on purpose: the bot's periodic sweep wipes
@@ -107,7 +104,7 @@ def fetch_video_info(video_id):
 	try:
 		import yt_dlp
 
-		with yt_dlp.YoutubeDL(YOUTUBE_INFO_OPTIONS) as ydl:
+		with yt_dlp.YoutubeDL(youtube_info_options()) as ydl:
 			info = ydl.extract_info(video_url(video_id), download = False)
 	except Exception as error:
 		# geo blocks, private/age gated videos, a missing yt-dlp install or a
